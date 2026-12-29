@@ -1,0 +1,35 @@
+name: Copiar para o www
+
+# O endereço sem www é servido pelo GitHub Pages; o www, por uma cópia na AWS.
+# A cada mudança na main, esta rotina atualiza a cópia.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: copiar-para-www
+
+jobs:
+  copiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_PUBLICADOR }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+      - name: Copiar os arquivos
+        env:
+          PASTA: ${{ secrets.AWS_PASTA }}
+          SITE: ${{ secrets.AWS_SITE }}
+        run: |
+          aws s3 sync . "s3://$PASTA" --delete --cache-control "public, max-age=300" \
+            --exclude ".git/*" --exclude ".github/*" --exclude ".nojekyll" --exclude "CNAME"
+          aws cloudfront create-invalidation --distribution-id "$SITE" --paths "/*" --output text > /dev/null
